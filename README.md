@@ -18,3 +18,10 @@ and logging relevant emails into Google Sheets.
 
 ## Author
 Swetha Tharini
+## Project Highlights
+- Fully automated job tracking using Gmail
+- Detects Applied, Assessment, Interview, Rejected
+- Supports English & German job emails
+- Filters out marketing emails
+- Uses Google Sheets as a live database
+
