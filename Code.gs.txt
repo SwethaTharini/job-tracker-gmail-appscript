@@ -1,0 +1,118 @@
+/************ CONFIG ************/
+const SHEET_ID = "1Ywaz8iGzrLVnvA8jX3N5JWrHLwiDa0Bqz55AVLnyrwI";
+const SHEET_NAME = "JobTrackerData";
+
+/************ WEB APP ************/
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile("index");
+}
+
+/************ SHEET HELPER ************/
+function getSheet() {
+  const sheet = SpreadsheetApp
+    .openById(SHEET_ID)
+    .getSheetByName(SHEET_NAME);
+
+  if (!sheet) throw new Error("Sheet not found");
+  return sheet;
+}
+
+/************ ADD JOB ************/
+function addJob(job) {
+  const sheet = getSheet();
+  sheet.appendRow(job);
+}
+
+/************ AUTO EMAIL SYNC (LAST 1 DAY) ************/
+function syncLatestJobEmails() {
+  const sheet = getSheet();
+
+  const lastRow = sheet.getLastRow();
+  const existingLinks = lastRow > 1
+    ? sheet.getRange(2, 7, lastRow - 1).getValues().flat()
+    : [];
+
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+
+  const query = `after:${Math.floor(yesterday.getTime() / 1000)}`;
+  const threads = GmailApp.search(query);
+
+  threads.forEach(thread => {
+    thread.getMessages().forEach(msg => {
+      const subject = msg.getSubject().toLowerCase();
+      const body = msg.getPlainBody().toLowerCase();
+
+      // Job email filter
+      const jobKeywords = [
+        "application","applied","bewerbung","assessment",
+        "test","coding","interview","career","karriere",
+        "recruit","hiring","stelle","position"
+      ];
+
+      const isJobMail = jobKeywords.some(w =>
+        subject.includes(w) || body.includes(w)
+      );
+      if (!isJobMail) return;
+
+      let status = null;
+
+      // APPLIED
+      if (
+        subject.includes("application") ||
+        subject.includes("bewerbung") ||
+        body.includes("thank you for applying") ||
+        body.includes("if you are selected") ||
+        body.includes("vielen dank für ihre bewerbung") ||
+        body.includes("vielen Dank für deine Bewerbung")
+      ) {
+        status = "Applied";
+      }
+
+      // ASSESSMENT
+      else if (
+        subject.includes("assessment") ||
+        subject.includes("test") ||
+        body.includes("coding challenge") ||
+        body.includes("online test")
+      ) {
+        status = "Assessment";
+      }
+
+      // INTERVIEW
+      else if (
+        subject.includes("interview") ||
+        body.includes("interview") ||
+        body.includes("vorstellungsgespräch") ||
+        body.includes("Hiermit laden wir Dich zu einem Video-Interview") 
+      ) {
+        status = "Interview";
+      }
+
+      // REJECTED
+      else if (
+        body.includes("unfortunately") ||
+        body.includes("regret") ||
+        body.includes("leider") ||
+        body.includes("absage")
+      ) {
+        status = "Rejected";
+      }
+
+      if (!status) return;
+
+      const link = msg.getThread().getPermalink();
+      if (existingLinks.includes(link)) return;
+
+      sheet.appendRow([
+        msg.getFrom(),
+        "",
+        status,
+        msg.getDate(),
+        "",
+        "",
+        link
+      ]);
+    });
+  });
+}
